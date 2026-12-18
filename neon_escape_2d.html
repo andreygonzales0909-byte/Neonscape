@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Neon Escape 2D</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07111c;color:#fff;font-family:system-ui,Arial;touch-action:none}
+canvas{display:block;width:100vw;height:100vh}
+#hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;gap:7px;pointer-events:none}
+.pill{padding:8px 11px;border:1px solid #ffffff35;border-radius:12px;background:#07111ddd;font-weight:800;font-size:14px}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#020812b8;padding:18px;text-align:center}
+#box{width:min(370px,100%);background:#102136;border:1px solid #ffffff35;border-radius:20px;padding:23px;box-shadow:0 20px 70px #0009}
+h1{margin:0 0 8px;font-size:30px;color:#55e5ff}p{color:#c4d4e7;line-height:1.45}
+button{border:0;border-radius:14px;padding:13px 18px;font-size:17px;font-weight:900;background:#5de5ff;color:#07111c}
+#controls{position:fixed;bottom:17px;left:0;right:0;display:flex;justify-content:space-between;padding:0 18px;pointer-events:none}
+.group{display:flex;gap:10px;pointer-events:auto}
+.ctrl{width:65px;height:65px;border-radius:50%;padding:0;background:#f0f6ffdf;border:3px solid #243c54;font-size:24px;touch-action:none}
+#boost{background:#ffca62}
+small{display:block;color:#91a9c4;margin-top:12px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><div class="pill">🚗 NEON ESCAPE</div><div class="pill">Puntos: <span id="score">0</span></div><div class="pill">Récord: <span id="best">0</span></div></div>
+<div id="controls">
+ <div class="group"><button class="ctrl" id="left">◀</button><button class="ctrl" id="right">▶</button></div>
+ <div class="group"><button class="ctrl" id="boost">⚡</button></div>
+</div>
+<div id="overlay"><div id="box"><h1>NEON ESCAPE</h1><p>¡Sobrevive todo lo que puedas! Muévete de lado a lado para esquivar los carros y recoge las estrellas.</p><button id="play">JUGAR</button><small>Juego 2D · Controles táctiles · Celular</small></div></div>
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+let W=innerWidth,H=innerHeight,dpr=1;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+const keys={left:false,right:false,boost:false};
+let player,objects,score,alive=false,last=0,spawn=0,roadOffset=0,best=0;
+try{best=Number(localStorage.getItem('neonEscapeBest')||0)}catch(e){}
+document.getElementById('best').textContent=best;
+const lanes=[-.29,0,.29];
+function reset(){player={x:W/2,y:H*.78,w:34,h:58};objects=[];score=0;spawn=0;roadOffset=0;document.getElementById('score').textContent='0'}
+function roundedRect(x,y,w,h,r,color){ctx.fillStyle=color;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill()}
+function drawCar(x,y,w,h,color,hero=false){
+ ctx.save();ctx.translate(x,y);
+ roundedRect(-w*.5+3,-h*.5+5,w-6,h,8,'#0008');
+ roundedRect(-w*.5,-h*.5,w,h,8,color);
+ roundedRect(-w*.34,-h*.31,w*.68,h*.25,5,hero?'#b5f2ff':'#b5c9dc');
+ roundedRect(-w*.34,h*.08,w*.68,h*.20,4,'#182b40');
+ ctx.fillStyle=hero?'#fff1a1':'#ff5268';ctx.fillRect(-w*.39,-h*.48,w*.22,4);ctx.fillRect(w*.17,-h*.48,w*.22,4);
+ ctx.fillStyle='#111';ctx.fillRect(-w*.58,-h*.3,5,h*.22);ctx.fillRect(w*.43,-h*.3,5,h*.22);ctx.fillRect(-w*.58,h*.18,5,h*.22);ctx.fillRect(w*.43,h*.18,5,h*.22);
+ ctx.restore()
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);ctx.fillStyle='#123c32';ctx.fillRect(0,0,W,H);
+ // road
+ const rw=Math.min(W*.82,470),rx=(W-rw)/2;
+ ctx.fillStyle='#293543';ctx.fillRect(rx,0,rw,H);
+ ctx.fillStyle='#d8d7c5';ctx.fillRect(rx+5,0,4,H);ctx.fillRect(rx+rw-9,0,4,H);
+ roadOffset=(roadOffset+5)%58;
+ ctx.fillStyle='#e9e8d9';
+ for(let i=-1;i<Math.ceil(H/58)+1;i++){let y=i*58+roadOffset;ctx.fillRect(W/2-3,y,6,30)}
+ // roadside lights
+ for(let y=30;y<H;y+=90){ctx.fillStyle='#55e5ff';ctx.globalAlpha=.5;ctx.beginPath();ctx.arc(rx-13,y+roadOffset%90,3,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(rx+rw+13,y+roadOffset%90,3,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1}
+ objects.forEach(o=>{if(o.type==='star'){ctx.fillStyle='#ffdf68';ctx.beginPath();ctx.arc(o.x,o.y,11,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff5b7';ctx.font='bold 15px sans-serif';ctx.textAlign='center';ctx.fillText('★',o.x,o.y+5)}else drawCar(o.x,o.y,34,56,o.color)});
+ drawCar(player.x,player.y,38,64,'#08bde8',true);
+}
+function hit(a,b){return Math.abs(a.x-b.x)<(a.w+b.w)*.38&&Math.abs(a.y-b.y)<(a.h+b.h)*.38}
+function endGame(){alive=false;if(score>best){best=score;try{localStorage.setItem('neonEscapeBest',best)}catch(e){}document.getElementById('best').textContent=best}
+ document.getElementById('box').innerHTML='<h1>¡FIN DE LA CARRERA!</h1><p>Puntuación: <b>'+score+'</b><br>Récord: <b>'+best+'</b></p><button id="again">VOLVER A JUGAR</button><small>¡Intenta superar tu récord!</small>';document.getElementById('overlay').style.display='flex';document.getElementById('again').onclick=start}
+function frame(t){if(!alive)return;let dt=Math.min((t-last)/16.67,2);last=t;
+ const roadW=Math.min(W*.82,470),minX=(W-roadW)/2+roadW*.18,maxX=(W+roadW)/2-roadW*.18;
+ let move=(keys.boost?7.5:5.2)*dt;if(keys.left)player.x-=move;if(keys.right)player.x+=move;player.x=Math.max(minX,Math.min(maxX,player.x));
+ let pace=(keys.boost?7.8:4.8)+Math.min(score/450,3);
+ spawn+=dt;if(spawn>Math.max(22,55-score/100)){spawn=0;let lane=lanes[Math.floor(Math.random()*lanes.length)];let type=Math.random()<.22?'star':'car';objects.push({x:W/2+lane*roadW,y:-65,w:32,h:55,type,color:['#ff8a45','#a58bff','#f45b79','#e8edf5'][Math.floor(Math.random()*4)]})}
+ for(let o of objects){o.y+=pace*dt;if(o.type==='car'&&hit(player,o)){endGame();return}if(o.type==='star'&&hit(player,o)){o.y=H+100;score+=50}}
+ objects=objects.filter(o=>o.y<H+80);score+=Math.floor(dt*pace*.12);document.getElementById('score').textContent=score;draw();requestAnimationFrame(frame)}
+function start(){reset();alive=true;document.getElementById('overlay').style.display='none';last=performance.now();requestAnimationFrame(frame)}
+document.getElementById('play').onclick=start;
+function bind(id,key){let b=document.getElementById(id);b.addEventListener('pointerdown',e=>{e.preventDefault();keys[key]=true;b.setPointerCapture(e.pointerId)});['pointerup','pointercancel','lostpointercapture'].forEach(ev=>b.addEventListener(ev,()=>keys[key]=false))}
+bind('left','left');bind('right','right');bind('boost','boost');
+addEventListener('keydown',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=true;if(e.key==='ArrowRight'||e.key==='d')keys.right=true;if(e.key===' ')keys.boost=true});
+addEventListener('keyup',e=>{if(e.key==='ArrowLeft'||e.key==='a')keys.left=false;if(e.key==='ArrowRight'||e.key==='d')keys.right=false;if(e.key===' ')keys.boost=false});
+draw();
+</script>
+</body></html>
